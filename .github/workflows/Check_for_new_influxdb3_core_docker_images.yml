@@ -113,7 +113,3 @@ jobs:
             - Alter Digest: ${{ steps.docker_check.outputs.old_digest }}
             - Neuer Digest: ${{ steps.docker_check.outputs.new_digest }}
             - Docker Hub: https://docker.com
-
-
-            Viele Grüße
-            Dein GitHub Actions Monitor
