@@ -91,5 +91,29 @@ jobs:
             - Neuer Digest: ${{ steps.docker_check.outputs.new_digest }}
             - Docker Hub: https://docker.com
 
+      - name: E-Mail bei neuem Image versenden
+        if: steps.docker_check.outputs.new_image != 'true'
+        uses: dawidd6/action-send-mail@v24
+        with:
+          server_address: mail.gmx.de
+          server_port: 587
+          secure: false
+          require_tls: true
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          from: "GitHub Monitor <${{ secrets.MAIL_USERNAME }}>"
+          to: ${{ secrets.MAIL_TO }}
+          subject: "Kein Neues Docker Image: influxdb:${DOCKER_TAG}"
+          body: |
+            Hallo,
+
+            bei der regelmäßigen Prüfung auf Docker Hub wurde kein neues Image gefunden:
+
+            - Image: ${DOCKER_REPO}:${DOCKER_TAG}
+            - Alter Digest: ${{ steps.docker_check.outputs.old_digest }}
+            - Neuer Digest: ${{ steps.docker_check.outputs.new_digest }}
+            - Docker Hub: https://docker.com
+
+
             Viele Grüße
             Dein GitHub Actions Monitor
