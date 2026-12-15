@@ -72,8 +72,10 @@ jobs:
         if: steps.docker_check.outputs.new_image == 'true'
         uses: dawidd6/action-send-mail@v24
         with:
-          server_address: ${{ secrets.MAIL_SERVER }}
-          server_port: ${{ secrets.MAIL_PORT }}
+          server_address: mail.gmx.de
+          server_port: 587
+          secure: false
+          require_tls: true
           username: ${{ secrets.MAIL_USERNAME }}
           password: ${{ secrets.MAIL_PASSWORD }}
           from: "GitHub Monitor <${{ secrets.MAIL_USERNAME }}>"
