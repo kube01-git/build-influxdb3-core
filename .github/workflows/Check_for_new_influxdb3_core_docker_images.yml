@@ -20,7 +20,7 @@ jobs:
 
     steps:
       - name: Eigenes Repository auschecken
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: InfluxDB Image-Digest abrufen und vergleichen
         id: docker_check
@@ -65,7 +65,7 @@ jobs:
 
       - name: E-Mail bei neuem Image versenden
         if: steps.docker_check.outputs.new_image == 'true'
-        uses: dawidd6/action-send-mail@v3
+        uses: dawidd6/action-send-mail@v24
         with:
           # SMTP-Zugangsdaten aus den GitHub Secrets
           server_address: ${{ secrets.MAIL_SERVER }}
