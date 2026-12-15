@@ -25,18 +25,24 @@ jobs:
       - name: InfluxDB Image-Digest abrufen und vergleichen
         id: docker_check
         run: |
-          TOKEN=$(curl -s "https://docker.io${DOCKER_REPO}:pull" | jq -r .token)
+          PROTO="https://"
+          AUTH_HOST="auth.docker.io/token"
+          REG_HOST="registry-1.docker.io/v2"
+
+          TOKEN=$(curl -s "${PROTO}${AUTH_HOST}?service=registry.docker.io&scope=repository:${DOCKER_REPO}:pull" | jq -r .token)
 
           CURRENT_DIGEST=$(curl -sI \
             -H "Authorization: Bearer $TOKEN" \
             -H "Accept: application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
-            "https://docker.io${DOCKER_REPO}/manifests/${DOCKER_TAG}" \
+            "${PROTO}${REG_HOST}/${DOCKER_REPO}/manifests/${DOCKER_TAG}" \
             | grep -i "docker-content-digest" | awk '{print $2}' | tr -d '\r')
 
           if [ -z "$CURRENT_DIGEST" ]; then
             echo "Fehler: Konnte Digest nicht abrufen."
             exit 1
           fi
+
+          echo "Aktueller Digest: $CURRENT_DIGEST"
 
           if [ -f "${{ env.STATE_FILE }}" ]; then
             LAST_DIGEST=$(cat "${{ env.STATE_FILE }}")
