@@ -1,0 +1,91 @@
+name: Check InfluxDB Docker Image & Send Email
+
+on:
+  schedule:
+    # Läuft alle 6 Stunden
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check-influxdb-image:
+    runs-on: ubuntu-latest
+
+    env:
+      DOCKER_REPO: "library/influxdb"
+      DOCKER_TAG: "3-core"
+      STATE_FILE: ".last_influxdb_digest"
+
+    steps:
+      - name: Eigenes Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: InfluxDB Image-Digest abrufen und vergleichen
+        id: docker_check
+        run: |
+          TOKEN=$(curl -s "https://docker.io{{ env.DOCKER_REPO }}:pull" | jq -r .token)
+
+          CURRENT_DIGEST=$(curl -sI \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Accept: application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
+            "https://docker.io{{ env.DOCKER_REPO }}/manifests/${{ env.DOCKER_TAG }}" \
+
+            | grep -i "docker-content-digest" | awk '{print $2}' | tr -d '\r')
+
+          if [ -z "$CURRENT_DIGEST" ]; then
+            echo "Fehler: Konnte Digest nicht abrufen."
+            exit 1
+          fi
+
+          if [ -f "${{ env.STATE_FILE }}" ]; then
+            LAST_DIGEST=$(cat "${{ env.STATE_FILE }}")
+          else
+            LAST_DIGEST="Keine vorherige Version"
+          fi
+
+          if [ "$CURRENT_DIGEST" != "$LAST_DIGEST" ]; then
+            echo "$CURRENT_DIGEST" > "${{ env.STATE_FILE }}"
+            echo "new_image=true" >> $GITHUB_OUTPUT
+            echo "old_digest=$LAST_DIGEST" >> $GITHUB_OUTPUT
+            echo "new_digest=$CURRENT_DIGEST" >> $GITHUB_OUTPUT
+          else
+            echo "new_image=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Neuen Stand im eigenen Repo speichern
+        if: steps.docker_check.outputs.new_image == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@https://github.com"
+          git add "${{ env.STATE_FILE }}"
+          git commit -m "Neues InfluxDB Image erkannt (${{ env.DOCKER_TAG }})"
+          git push
+
+      - name: E-Mail bei neuem Image versenden
+        if: steps.docker_check.outputs.new_image == 'true'
+        uses: dawidd6/action-send-mail@v3
+        with:
+          # SMTP-Zugangsdaten aus den GitHub Secrets
+          server_address: ${{ secrets.MAIL_SERVER }}
+          server_port: ${{ secrets.MAIL_PORT }}
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          # Absender & Empfänger
+          from: "GitHub Monitor <${{ secrets.MAIL_USERNAME }}>"
+          to: ${{ secrets.MAIL_TO }}
+          # Inhalt der E-Mail
+          subject: "Neues Docker Image: influxdb:${{ env.DOCKER_TAG }}"
+          body: |
+            Hallo,
+
+            bei der regelmäßigen Prüfung auf Docker Hub wurde ein neues Image gefunden:
+
+            - Image: ${{ env.DOCKER_REPO }}:${{ env.DOCKER_TAG }}
+            - Alter Digest: ${{ steps.docker_check.outputs.old_digest }}
+            - Neuer Digest: ${{ steps.docker_check.outputs.new_digest }}
+            - Docker Hub: https://docker.com
+
+            Viele Grüße
+            Dein GitHub Actions Monitor
