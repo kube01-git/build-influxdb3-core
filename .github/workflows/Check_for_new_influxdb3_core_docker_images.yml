@@ -67,15 +67,12 @@ jobs:
         if: steps.docker_check.outputs.new_image == 'true'
         uses: dawidd6/action-send-mail@v24
         with:
-          # SMTP-Zugangsdaten aus den GitHub Secrets
           server_address: ${{ secrets.MAIL_SERVER }}
           server_port: ${{ secrets.MAIL_PORT }}
           username: ${{ secrets.MAIL_USERNAME }}
           password: ${{ secrets.MAIL_PASSWORD }}
-          # Absender & Empfänger
           from: "GitHub Monitor <${{ secrets.MAIL_USERNAME }}>"
           to: ${{ secrets.MAIL_TO }}
-          # Inhalt der E-Mail
           subject: "Neues Docker Image: influxdb:${{ env.DOCKER_TAG }}"
           body: |
             Hallo,
