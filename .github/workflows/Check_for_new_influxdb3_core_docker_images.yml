@@ -25,12 +25,12 @@ jobs:
       - name: InfluxDB Image-Digest abrufen und vergleichen
         id: docker_check
         run: |
-          TOKEN=$(curl -s "https://docker.io{{ env.DOCKER_REPO }}:pull" | jq -r .token)
+          TOKEN=$(curl -s "https://docker.io${DOCKER_REPO}:pull" | jq -r .token)
 
           CURRENT_DIGEST=$(curl -sI \
             -H "Authorization: Bearer $TOKEN" \
             -H "Accept: application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
-            "https://docker.io{{ env.DOCKER_REPO }}/manifests/${{ env.DOCKER_TAG }}" \
+            "https://docker.io${DOCKER_REPO}/manifests/${DOCKER_TAG}" \
 
             | grep -i "docker-content-digest" | awk '{print $2}' | tr -d '\r')
 
@@ -60,7 +60,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@https://github.com"
           git add "${{ env.STATE_FILE }}"
-          git commit -m "Neues InfluxDB Image erkannt (${{ env.DOCKER_TAG }})"
+          git commit -m "Neues InfluxDB Image erkannt (${DOCKER_TAG})"
           git push
 
       - name: E-Mail bei neuem Image versenden
@@ -73,13 +73,13 @@ jobs:
           password: ${{ secrets.MAIL_PASSWORD }}
           from: "GitHub Monitor <${{ secrets.MAIL_USERNAME }}>"
           to: ${{ secrets.MAIL_TO }}
-          subject: "Neues Docker Image: influxdb:${{ env.DOCKER_TAG }}"
+          subject: "Neues Docker Image: influxdb:${DOCKER_TAG}"
           body: |
             Hallo,
 
             bei der regelmäßigen Prüfung auf Docker Hub wurde ein neues Image gefunden:
 
-            - Image: ${{ env.DOCKER_REPO }}:${{ env.DOCKER_TAG }}
+            - Image: ${DOCKER_REPO}:${DOCKER_TAG}
             - Alter Digest: ${{ steps.docker_check.outputs.old_digest }}
             - Neuer Digest: ${{ steps.docker_check.outputs.new_digest }}
             - Docker Hub: https://docker.com
