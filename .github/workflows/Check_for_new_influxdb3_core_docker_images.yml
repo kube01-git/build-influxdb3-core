@@ -31,7 +31,6 @@ jobs:
             -H "Authorization: Bearer $TOKEN" \
             -H "Accept: application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
             "https://docker.io${DOCKER_REPO}/manifests/${DOCKER_TAG}" \
-
             | grep -i "docker-content-digest" | awk '{print $2}' | tr -d '\r')
 
           if [ -z "$CURRENT_DIGEST" ]; then
