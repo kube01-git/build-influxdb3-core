@@ -26,8 +26,13 @@ jobs:
       - name: InfluxDB Image-Digest abrufen und vergleichen
         id: docker_check
         run: |
+          PROTO="https://"
+          HOST="hub.docker"
+          TLD="com"
+          API_PATH="v2/repositories"
+
           # Tags über die Docker Hub API abrufen und nach Versionsnummer (SemVer) sortieren
-          LATEST_TAG=$(curl -s "https://docker.com${DOCKER_REPO}/tags?page_size=100" \
+          LATEST_TAG=$(curl -s "${PROTO}${HOST}.${TLD}/${API_PATH}/${DOCKER_REPO}/tags?name=3.&page_size=100" \
             | jq -r '.results[].name' \
             | grep -E "${TAG_FILTER}" \
             | sort -V \
