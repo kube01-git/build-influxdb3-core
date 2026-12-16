@@ -89,7 +89,7 @@ jobs:
 
             bei der regelmäßigen Prüfung auf Docker Hub wurde eine neue Tag-Version gefunden:
 
-            - Image: ${DOCKER_REPO}:${{ steps.docker_check.outputs.new_tag }}
+            - Image: ${{ env.DOCKER_REPO }}:${{ steps.docker_check.outputs.new_tag }}
             - Vorherige Version: ${{ steps.docker_check.outputs.old_tag }}
             - Neue Version: ${{ steps.docker_check.outputs.new_tag }}
             - Docker Hub: https://docker.com
@@ -112,6 +112,6 @@ jobs:
 
             bei der regelmäßigen Prüfung auf Docker Hub wurde keine neue Version gefunden:
 
-            - Image: ${DOCKER_REPO}
+            - Image: ${{ env.DOCKER_REPO }}
             - Aktuelle Version: ${{ steps.docker_check.outputs.new_tag }}
             - Docker Hub: https://docker.com
