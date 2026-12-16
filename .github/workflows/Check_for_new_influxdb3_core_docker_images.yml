@@ -10,13 +10,14 @@ permissions:
   contents: write
 
 jobs:
-  check-influxdb-image:
+  check-influxdb-tag:
     runs-on: ubuntu-latest
 
     env:
       DOCKER_REPO: "library/influxdb"
-      DOCKER_TAG: "3-core"
-      STATE_FILE: ".last_influxdb_digest"
+      # Regex für die gesuchten Tags (hier: z.B. 3.0.0-core, 3.1.2-core etc.)
+      TAG_FILTER: "^3\\.[0-9]+\\.[0-9]+-core$"
+      STATE_FILE: ".last_influxdb_tag"
 
     steps:
       - name: Eigenes Repository auschecken
@@ -25,51 +26,48 @@ jobs:
       - name: InfluxDB Image-Digest abrufen und vergleichen
         id: docker_check
         run: |
-          PROTO="https://"
-          AUTH_HOST="auth.docker.io/token"
-          REG_HOST="registry-1.docker.io/v2"
+          # Tags über die Docker Hub API abrufen und nach Versionsnummer (SemVer) sortieren
+          LATEST_TAG=$(curl -s "https://docker.com${DOCKER_REPO}/tags?page_size=100" \
+            | jq -r '.results[].name' \
+            | grep -E "${TAG_FILTER}" \
+            | sort -V \
+            | tail -n 1)
 
-          TOKEN=$(curl -s "${PROTO}${AUTH_HOST}?service=registry.docker.io&scope=repository:${DOCKER_REPO}:pull" | jq -r .token)
-
-          CURRENT_DIGEST=$(curl -sI \
-            -H "Authorization: Bearer $TOKEN" \
-            -H "Accept: application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
-            "${PROTO}${REG_HOST}/${DOCKER_REPO}/manifests/${DOCKER_TAG}" \
-            | grep -i "docker-content-digest" | awk '{print $2}' | tr -d '\r')
-
-          if [ -z "$CURRENT_DIGEST" ]; then
-            echo "Fehler: Konnte Digest nicht abrufen."
+          if [ -z "$LATEST_TAG" ]; then
+            echo "Fehler: Konnte keinen passenden Tag abrufen."
             exit 1
           fi
 
-          echo "Aktueller Digest: $CURRENT_DIGEST"
+          echo "Aktuellster Tag auf Docker Hub: $LATEST_TAG"
 
           if [ -f "${{ env.STATE_FILE }}" ]; then
-            LAST_DIGEST=$(cat "${{ env.STATE_FILE }}")
+            LAST_TAG=$(cat "${{ env.STATE_FILE }}")
           else
-            LAST_DIGEST="Keine vorherige Version"
+            LAST_TAG="Keine vorherige Version"
           fi
 
-          if [ "$CURRENT_DIGEST" != "$LAST_DIGEST" ]; then
-            echo "$CURRENT_DIGEST" > "${{ env.STATE_FILE }}"
-            echo "new_image=true" >> $GITHUB_OUTPUT
-            echo "old_digest=$LAST_DIGEST" >> $GITHUB_OUTPUT
-            echo "new_digest=$CURRENT_DIGEST" >> $GITHUB_OUTPUT
+          # Outputs immer setzen (damit sie auch in der "Kein Update"-Mail verfügbar sind)
+          echo "old_tag=$LAST_TAG" >> $GITHUB_OUTPUT
+          echo "new_tag=$LATEST_TAG" >> $GITHUB_OUTPUT
+
+          if [ "$LATEST_TAG" != "$LAST_TAG" ]; then
+            echo "$LATEST_TAG" > "${{ env.STATE_FILE }}"
+            echo "new_version=true" >> $GITHUB_OUTPUT
           else
-            echo "new_image=false" >> $GITHUB_OUTPUT
+            echo "new_version=false" >> $GITHUB_OUTPUT
           fi
 
       - name: Neuen Stand im eigenen Repo speichern
-        if: steps.docker_check.outputs.new_image == 'true'
+        if: steps.docker_check.outputs.new_version == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@https://github.com"
           git add "${{ env.STATE_FILE }}"
-          git commit -m "Neues InfluxDB Image erkannt (${DOCKER_TAG})"
+          git commit -m "Neue InfluxDB Version erkannt (${{ steps.docker_check.outputs.new_tag }})"
           git push
 
-      - name: E-Mail bei neuem Image versenden
-        if: steps.docker_check.outputs.new_image == 'true'
+      - name: E-Mail bei neuer Version versenden
+        if: steps.docker_check.outputs.new_version == 'true'
         uses: dawidd6/action-send-mail@v24
         with:
           server_address: mail.gmx.de
@@ -80,19 +78,19 @@ jobs:
           password: ${{ secrets.MAIL_PASSWORD }}
           from: "GitHub Monitor <${{ secrets.MAIL_USERNAME }}>"
           to: ${{ secrets.MAIL_TO }}
-          subject: "Neues Docker Image: influxdb:${DOCKER_TAG}"
+          subject: "Neue Docker Version: influxdb:${{ steps.docker_check.outputs.new_tag }}"
           body: |
             Hallo,
 
-            bei der regelmäßigen Prüfung auf Docker Hub wurde ein neues Image gefunden:
+            bei der regelmäßigen Prüfung auf Docker Hub wurde eine neue Tag-Version gefunden:
 
-            - Image: ${DOCKER_REPO}:${DOCKER_TAG}
-            - Alter Digest: ${{ steps.docker_check.outputs.old_digest }}
-            - Neuer Digest: ${{ steps.docker_check.outputs.new_digest }}
+            - Image: ${DOCKER_REPO}:${{ steps.docker_check.outputs.new_tag }}
+            - Vorherige Version: ${{ steps.docker_check.outputs.old_tag }}
+            - Neue Version: ${{ steps.docker_check.outputs.new_tag }}
             - Docker Hub: https://docker.com
 
-      - name: E-Mail bei keinem neuem Image versenden
-        if: steps.docker_check.outputs.new_image != 'true'
+      - name: E-Mail bei keiner neuen Version versenden
+        if: steps.docker_check.outputs.new_version != 'true'
         uses: dawidd6/action-send-mail@v24
         with:
           server_address: mail.gmx.de
@@ -103,13 +101,12 @@ jobs:
           password: ${{ secrets.MAIL_PASSWORD }}
           from: "GitHub Monitor <${{ secrets.MAIL_USERNAME }}>"
           to: ${{ secrets.MAIL_TO }}
-          subject: "Kein Neues Docker Image: influxdb:${DOCKER_TAG}"
+          subject: "Kein neues Docker Image: influxdb (Aktuell: ${{ steps.docker_check.outputs.new_tag }})"
           body: |
             Hallo,
 
-            bei der regelmäßigen Prüfung auf Docker Hub wurde kein neues Image gefunden:
+            bei der regelmäßigen Prüfung auf Docker Hub wurde keine neue Version gefunden:
 
-            - Image: ${DOCKER_REPO}:${DOCKER_TAG}
-            - Alter Digest: ${{ steps.docker_check.outputs.old_digest }}
-            - Neuer Digest: ${{ steps.docker_check.outputs.new_digest }}
+            - Image: ${DOCKER_REPO}
+            - Aktuelle Version: ${{ steps.docker_check.outputs.new_tag }}
             - Docker Hub: https://docker.com
