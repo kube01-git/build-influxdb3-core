@@ -21,7 +21,7 @@ jobs:
 
     steps:
       - name: Eigenes Repository auschecken
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       - name: InfluxDB Image-Digest abrufen und vergleichen
         id: docker_check
