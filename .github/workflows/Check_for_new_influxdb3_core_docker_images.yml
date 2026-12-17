@@ -80,7 +80,7 @@ jobs:
           TAG=$(gh release view --repo ${{ github.repository }} --json tagName -q ".tagName")
           
           echo "Gefundenes Tag: $TAG"
-          #echo "tag=$TAG" >> $GITHUB_OUTPUT
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
 
       - name: E-Mail bei neuer Version versenden
         if: steps.docker_check.outputs.new_version == 'true'
@@ -104,7 +104,7 @@ jobs:
             - Vorherige Version: ${{ steps.docker_check.outputs.old_tag }}
             - Neue Version: ${{ steps.docker_check.outputs.new_tag }}
 
-            - Meine aktuelle Version ${{ TAG }}
+            - Meine aktuelle Version ${{ steps.fetch_tag.outputs.tag }}
             - Mein Docker Hub: https://github.com/kube01-git
 
       - name: E-Mail bei keiner neuen Version versenden
@@ -128,5 +128,5 @@ jobs:
             - Image: ${{ env.DOCKER_REPO }}
             - Aktuelle Version: ${{ steps.docker_check.outputs.new_tag }}
 
-            - Meine aktuelle Version ${{ TAG }}
+            - Meine aktuelle Version ${{ steps.fetch_tag.outputs.tag }}
             - Mein Docker Hub: https://github.com/kube01-git
