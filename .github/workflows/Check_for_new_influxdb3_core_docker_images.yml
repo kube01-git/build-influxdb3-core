@@ -130,3 +130,19 @@ jobs:
 
             - Meine aktuelle Version ${{ steps.fetch_tag.outputs.tag }}
             - Mein GitHub: https://github.com/kube01-git
+
+      - name: Neues Release mit Tag anlegen
+        id: create_tag
+        if: steps.docker_check.outputs.new_version == 'true'
+        env:
+          RAW_TAG: ${{ steps.docker_check.outputs.new_tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          NEW_VERSION_TAG="v${RAW_TAG%%-*}"
+          echo "new_version_tag=$NEW_VERSION_TAG" >> $GITHUB_OUTPUT
+          echo "Das neue Version Tag ist $NEW_VERSION_TAG"
+
+          gh release create "$NEW_VERSION_TAG" \
+            --target "${{ github.sha }}" \
+            --title "influxdb3 core $NEW_VERSION_TAG" \
+            --generate-notes
