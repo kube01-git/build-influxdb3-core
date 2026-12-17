@@ -138,7 +138,7 @@ jobs:
           RAW_TAG: ${{ steps.docker_check.outputs.new_tag }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          NEW_VERSION_TAG="aaa${RAW_TAG%%-*}"
+          NEW_VERSION_TAG="v${RAW_TAG%%-*}"
           echo "new_version_tag=$NEW_VERSION_TAG" >> $GITHUB_OUTPUT
           echo "Das neue Version Tag ist $NEW_VERSION_TAG"
 
