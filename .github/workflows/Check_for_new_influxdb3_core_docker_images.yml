@@ -3,7 +3,7 @@ name: Check InfluxDB Docker Image & Send Email
 on:
   schedule:
     # Läuft alle 6 Stunden
-    - cron: '0 */6 * * *'
+    - cron: '0 6 * * 4'
   workflow_dispatch:
 
 permissions:
@@ -105,7 +105,7 @@ jobs:
             - Neue Version: ${{ steps.docker_check.outputs.new_tag }}
 
             - Meine aktuelle Version ${{ steps.fetch_tag.outputs.tag }}
-            - Mein Docker Hub: https://github.com/kube01-git
+            - Mein GitHub: https://github.com/kube01-git
 
       - name: E-Mail bei keiner neuen Version versenden
         if: steps.docker_check.outputs.new_version != 'true'
@@ -129,4 +129,4 @@ jobs:
             - Aktuelle Version: ${{ steps.docker_check.outputs.new_tag }}
 
             - Meine aktuelle Version ${{ steps.fetch_tag.outputs.tag }}
-            - Mein Docker Hub: https://github.com/kube01-git
+            - Mein GitHub: https://github.com/kube01-git
