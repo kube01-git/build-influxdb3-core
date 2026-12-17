@@ -100,7 +100,7 @@ jobs:
 
             bei der regelmäßigen Prüfung auf Docker Hub wurde eine neue Tag-Version gefunden:
 
-            - Image: ${{ env.DOCKER_REPO }}:${{ steps.docker_check.outputs.new_tag }}
+            - Image: ${{ env.DOCKER_REPO }} auf https://hub.docker.com/_/influxdb
             - Vorherige Version: ${{ steps.docker_check.outputs.old_tag }}
             - Neue Version: ${{ steps.docker_check.outputs.new_tag }}
 
@@ -125,7 +125,7 @@ jobs:
 
             bei der regelmäßigen Prüfung auf Docker Hub wurde keine neue Version gefunden:
 
-            - Image: ${{ env.DOCKER_REPO }}
+            - Image: ${{ env.DOCKER_REPO }} auf https://hub.docker.com/_/influxdb
             - Aktuelle Version: ${{ steps.docker_check.outputs.new_tag }}
 
             - Meine aktuelle Version ${{ steps.fetch_tag.outputs.tag }}
