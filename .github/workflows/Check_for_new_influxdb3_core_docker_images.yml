@@ -115,3 +115,14 @@ jobs:
             - Image: ${{ env.DOCKER_REPO }}
             - Aktuelle Version: ${{ steps.docker_check.outputs.new_tag }}
             - Docker Hub: https://docker.com
+
+      - name: Version-Tag eigenes Release abrufen 
+        id: fetch_tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Fallback (z.B. bei manuellem Start): Fragt das neueste Release über die GitHub CLI ab
+          TAG=$(gh release view --repo ${{ github.repository }} --json tagName -q ".tagName")
+          
+          echo "Gefundenes Tag: $TAG"
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
