@@ -1,148 +1,152 @@
-name: Check InfluxDB Docker Image & Send Email
+name: Check InfluxDB Docker Image & Notify
 
 on:
-  schedule:
-    # Läuft alle 6 Stunden
-    - cron: '0 6 * * 4'
+  # schedule:
+  # KB  # Läuft jeden Donnerstag um 06:00 Uhr UTC (07:00 MEZ / 08:00 MESZ)
+  # KB  - cron: '0 6 * * 4'
   workflow_dispatch:
 
-permissions:
-  contents: write
+# Prinzip der minimalen Rechte: Standardmäßig alles verbieten
+permissions: {}
+
+env:
+  DOCKER_REPO: "library/influxdb"
+  TAG_FILTER: "^3\\.[0-9]+\\.[0-9]+-core$"
+  # KB STATE_FILE: ".last_influxdb_tag"
+  STATE_FILE: ".test_last_influxdb_tag"
 
 jobs:
   check-influxdb-tag:
+    name: Docker Hub prüfen & Release verwalten
     runs-on: ubuntu-latest
-
-    env:
-      DOCKER_REPO: "library/influxdb"
-      # Regex für die gesuchten Tags (hier: z.B. 3.0.0-core, 3.1.2-core etc.)
-      TAG_FILTER: "^3\\.[0-9]+\\.[0-9]+-core$"
-      STATE_FILE: ".last_influxdb_tag"
+    timeout-minutes: 10
+    permissions:
+      contents: write # Erforderlich für git push & gh release create
 
     steps:
-      - name: Eigenes Repository auschecken
-        uses: actions/checkout@v7.0.1
+      - name: Repository auschecken
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: InfluxDB Image-Digest abrufen und vergleichen
+      - name: Aktuellen InfluxDB-Tag auf Docker Hub prüfen
         id: docker_check
         run: |
+          set -euo pipefail
+
           PROTO="https://"
           HOST="hub.docker"
           TLD="com"
-          API_PATH="v2/repositories"
+          API_URL="${PROTO}${HOST}.${TLD}/v2/repositories/${DOCKER_REPO}/tags?name=3.&page_size=100"
 
-          # Tags über die Docker Hub API abrufen und nach Versionsnummer (SemVer) sortieren
-          LATEST_TAG=$(curl -s "${PROTO}${HOST}.${TLD}/${API_PATH}/${DOCKER_REPO}/tags?name=3.&page_size=100" \
+          # Tags abrufen (-f bricht bei HTTP-Fehlern sofort ab) und nach SemVer sortieren
+          LATEST_TAG=$(curl -fsSL "$API_URL" \
             | jq -r '.results[].name' \
             | grep -E "${TAG_FILTER}" \
             | sort -V \
-            | tail -n 1)
+
+            | tail -n 1 || true)
 
           if [ -z "$LATEST_TAG" ]; then
-            echo "Fehler: Konnte keinen passenden Tag abrufen."
+            echo "::error::Konnte keinen passenden Tag von Docker Hub abrufen."
             exit 1
           fi
 
-          echo "Aktuellster Tag auf Docker Hub: $LATEST_TAG"
-
-          if [ -f "${{ env.STATE_FILE }}" ]; then
-            LAST_TAG=$(cat "${{ env.STATE_FILE }}")
+          if [ -f "$STATE_FILE" ]; then
+            LAST_TAG=$(cat "$STATE_FILE")
           else
             LAST_TAG="Keine vorherige Version"
           fi
 
-          # Outputs immer setzen (damit sie auch in der "Kein Update"-Mail verfügbar sind)
-          echo "old_tag=$LAST_TAG" >> $GITHUB_OUTPUT
-          echo "new_tag=$LATEST_TAG" >> $GITHUB_OUTPUT
+          {
+            echo "old_tag=$LAST_TAG"
+            echo "new_tag=$LATEST_TAG"
+          } >> "$GITHUB_OUTPUT"
 
           if [ "$LATEST_TAG" != "$LAST_TAG" ]; then
-            echo "$LATEST_TAG" > "${{ env.STATE_FILE }}"
-            echo "new_version=true" >> $GITHUB_OUTPUT
+            echo "$LATEST_TAG" > "$STATE_FILE"
+            echo "new_version=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Neue Version gefunden: $LATEST_TAG (vorher: $LAST_TAG)"
           else
-            echo "new_version=false" >> $GITHUB_OUTPUT
+            echo "new_version=false" >> "$GITHUB_OUTPUT"
+            echo "Keine neue Version gefunden (aktuell: $LATEST_TAG)."
           fi
 
-      - name: Neuen Stand im eigenen Repo speichern
-        if: steps.docker_check.outputs.new_version == 'true'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@https://github.com"
-          git add "${{ env.STATE_FILE }}"
-          git commit -m "Neue InfluxDB Version erkannt (${{ steps.docker_check.outputs.new_tag }})"
-          git push
-
-      - name: Version-Tag eigenes Release abrufen 
-        id: fetch_tag
+      - name: Aktuelles eigenes GitHub-Release ermitteln
+        id: fetch_release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
         run: |
-          # Fallback (z.B. bei manuellem Start): Fragt das neueste Release über die GitHub CLI ab
-          TAG=$(gh release view --repo ${{ github.repository }} --json tagName -q ".tagName")
-          
-          echo "Gefundenes Tag: $TAG"
-          echo "tag=$TAG" >> $GITHUB_OUTPUT
+          # Fängt den Fehler ab, falls im Repository noch kein Release existiert
+          CURRENT_RELEASE=$(gh release view --repo "$REPO" --json tagName -q ".tagName" 2>/dev/null || echo "Noch kein Release")
+          echo "tag=$CURRENT_RELEASE" >> "$GITHUB_OUTPUT"
 
-      - name: E-Mail bei neuer Version versenden
+      - name: Neuen Stand im Repository committen & pushen
+        id: git_push
         if: steps.docker_check.outputs.new_version == 'true'
-        uses: dawidd6/action-send-mail@v24
-        with:
-          server_address: mail.gmx.de
-          server_port: 587
-          secure: false
-          require_tls: true
-          username: ${{ secrets.MAIL_USERNAME }}
-          password: ${{ secrets.MAIL_PASSWORD }}
-          from: "GitHub Monitor <${{ secrets.MAIL_USERNAME }}>"
-          to: ${{ secrets.MAIL_TO }}
-          subject: "Neue Docker Version: influxdb:${{ steps.docker_check.outputs.new_tag }}"
-          body: |
-            Hallo,
+        env:
+          NEW_TAG: ${{ steps.docker_check.outputs.new_tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          HOST: "github.com"
+        run: |
+          set -euo pipefail
 
-            bei der regelmäßigen Prüfung auf Docker Hub wurde eine neue Tag-Version gefunden:
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.${HOST}"
 
-            - Image: ${{ env.DOCKER_REPO }} auf https://hub.docker.com/_/influxdb
-            - Vorherige Version: ${{ steps.docker_check.outputs.old_tag }}
-            - Neue Version: ${{ steps.docker_check.outputs.new_tag }}
+          git add "$STATE_FILE"
+          git commit -m "chore: Neue InfluxDB Version erkannt (${NEW_TAG})"
 
-            - Meine aktuelle Version ${{ steps.fetch_tag.outputs.tag }}
-            - Mein GitHub: https://github.com/kube01-git
+          # Authentifizierung sauber über Token-URL statt persistierter Credentials
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@${HOST}/${REPO}.git"
+          git push
 
-      - name: E-Mail bei keiner neuen Version versenden
-        if: steps.docker_check.outputs.new_version != 'true'
-        uses: dawidd6/action-send-mail@v24
-        with:
-          server_address: mail.gmx.de
-          server_port: 587
-          secure: false
-          require_tls: true
-          username: ${{ secrets.MAIL_USERNAME }}
-          password: ${{ secrets.MAIL_PASSWORD }}
-          from: "GitHub Monitor <${{ secrets.MAIL_USERNAME }}>"
-          to: ${{ secrets.MAIL_TO }}
-          subject: "Kein neues Docker Image: influxdb (Aktuell: ${{ steps.docker_check.outputs.new_tag }})"
-          body: |
-            Hallo,
+          # Neuen Commit-SHA für das anschließende Release speichern
+          echo "commit_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-            bei der regelmäßigen Prüfung auf Docker Hub wurde keine neue Version gefunden:
-
-            - Image: ${{ env.DOCKER_REPO }} auf https://hub.docker.com/_/influxdb
-            - Aktuelle Version: ${{ steps.docker_check.outputs.new_tag }}
-
-            - Meine aktuelle Version ${{ steps.fetch_tag.outputs.tag }}
-            - Mein GitHub: https://github.com/kube01-git
-
-      - name: Neues Release mit Tag anlegen
-        id: create_tag
+      - name: Neues GitHub-Release erstellen
+        id: create_release
         if: steps.docker_check.outputs.new_version == 'true'
         env:
           RAW_TAG: ${{ steps.docker_check.outputs.new_tag }}
+          TARGET_SHA: ${{ steps.git_push.outputs.commit_sha }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          NEW_VERSION_TAG="v${RAW_TAG%%-*}"
-          echo "new_version_tag=$NEW_VERSION_TAG" >> $GITHUB_OUTPUT
-          echo "Das neue Version Tag ist $NEW_VERSION_TAG"
+          set -euo pipefail
+
+          # KB NEW_VERSION_TAG="v${RAW_TAG%%-*}"
+          NEW_VERSION_TAG="aaa${RAW_TAG%%-*}"
+          echo "new_version_tag=$NEW_VERSION_TAG" >> "$GITHUB_OUTPUT"
 
           gh release create "$NEW_VERSION_TAG" \
-            --target "${{ github.sha }}" \
+            --target "$TARGET_SHA" \
             --title "influxdb3 core $NEW_VERSION_TAG" \
             --generate-notes
+
+      - name: Status-E-Mail versenden
+        uses: dawidd6/action-send-mail@27bf7a883db6de205849f760badd38a1a3ce0dd0 # v24
+        with:
+          server_address: mail.gmx.de
+          server_port: 587
+          secure: false
+          require_tls: true
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          from: "GitHub Monitor <${{ secrets.MAIL_USERNAME }}>"
+          to: ${{ secrets.MAIL_TO }}
+          subject: >-
+            ${{ steps.docker_check.outputs.new_version == 'true'
+              && format('Neue Docker Version: influxdb:{0}', steps.docker_check.outputs.new_tag)
+              || format('Kein neues Docker Image: influxdb (Aktuell: {0})', steps.docker_check.outputs.new_tag) }}
+          body: |
+            Hallo,
+
+            bei der regelmäßigen Prüfung auf Docker Hub wurde ${{ steps.docker_check.outputs.new_version == 'true' && 'eine neue Tag-Version' || 'keine neue Version' }} gefunden:
+
+            - Image: ${{ env.DOCKER_REPO }} (https://docker.com)
+            - Vorherige Version: ${{ steps.docker_check.outputs.old_tag }}
+            - Aktuelle Version: ${{ steps.docker_check.outputs.new_tag }}
+            - Vorheriges eigenes Release: ${{ steps.fetch_release.outputs.tag }}
+            - Repository: ${{ github.server_url }}/${{ github.repository }}
