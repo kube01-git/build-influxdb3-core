@@ -44,7 +44,6 @@ jobs:
             | jq -r '.results[].name' \
             | grep -E "${TAG_FILTER}" \
             | sort -V \
-
             | tail -n 1 || true)
 
           if [ -z "$LATEST_TAG" ]; then
