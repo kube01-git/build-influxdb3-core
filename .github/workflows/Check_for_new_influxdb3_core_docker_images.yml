@@ -4,7 +4,7 @@ on:
   schedule:
     # Läuft jeden Donnerstag um 06:00 Uhr UTC (07:00 MEZ / 08:00 MESZ)
     #- cron: '0 6 * * 4'
-    - cron: '0 10 * * 4'
+    - cron: '43 18 * * 4'
   workflow_dispatch:
 
 
