@@ -1,10 +1,11 @@
 name: Check InfluxDB Docker Image & Notify
 
 on:
-  schedule:
-    # Läuft jeden Donnerstag um 06:00 Uhr UTC (07:00 MEZ / 08:00 MESZ)
-    #- cron: '0 6 * * 4'
-    - cron: '43 18 * * 4'
+  # schedule:
+  # wird über externen cronjob und api getriggert
+    # Läuft jeden Donnerstag um 06:00 Uhr UTC (07:15 MEZ / 08:15 MESZ)
+    #- cron: '15 6 * * 4'
+
   workflow_dispatch:
 
 
