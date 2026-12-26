@@ -8,12 +8,12 @@ on:
       - 'v*'
     paths:
       - .github/workflows/build-nehalem.yml
-      - ../../influxdb-nehalem.patch
+      - influxdb-nehalem.patch
   pull_request:
     branches: [ "main" ]
     paths:
       - .github/workflows/build-nehalem.yml
-      - ../../influxdb-nehalem.patch
+      - influxdb-nehalem.patch
 
 permissions:
   contents: write
