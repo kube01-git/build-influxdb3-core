@@ -43,11 +43,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Checkout InfluxDB repository (${{ github.ref_name }})
+      - name: Checkout InfluxDB repository # KB (${{ github.ref_name }})
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: "influxdata/influxdb"
-          ref: ${{ github.ref_name }}
+          ref: ${{ github.ref_type == 'tag' && github.ref_name || 'main' }} # KB ${{ github.ref_name }}
           path: "influxdb"
 
       - name: Apply patch
